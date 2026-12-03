@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#030704">
+    <title>SYS.ROOT // NEURAL NETWORK MONITOR — @dabasi_boog</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --neon-green: #00ff41;
+            --neon-green-dim: rgba(0, 255, 65, 0.25);
+            --neon-cyan: #00f3ff;
+            --neon-amber: #ffb000;
+            --neon-red: #ff2a55;
+            --bg-dark: #030704;
+            --panel-bg: rgba(4, 14, 7, 0.82);
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+            background-color: var(--bg-dark);
+            color: var(--neon-green);
+            font-family: 'Share Tech Mono', 'Fira Code', monospace;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        button, a {
+            touch-action: manipulation;
+        }
+
+        /* Полноэкранный Canvas для цифрового дождя */
+        #matrix-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* ЭЛТ-линии развертки (CRT Scanlines) и виньетка */
+        .crt-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            pointer-events: none;
+            background: 
+                linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.32) 50%),
+                radial-gradient(circle at center, transparent 58%, rgba(0, 5, 2, 0.85) 100%);
+            background-size: 100% 3px, 100% 100%;
+            animation: crtFlicker 0.14s infinite;
+        }
+
+        @keyframes crtFlicker {
+            0% { opacity: 0.96; }
+            50% { opacity: 1; }
+            100% { opacity: 0.97; }
+        }
+
+        /* Кибер-панели со скошенными углами и неоновой подсветкой */
+        .cyber-panel {
+            background: var(--panel-bg);
+            border: 1px solid rgba(0, 255, 65, 0.35);
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.08), inset 0 0 15px rgba(0, 255, 65, 0.05);
+            backdrop-filter: blur(6px);
+            position: relative;
+        }
+
+        .cyber-panel::before,
+        .cyber-panel::after {
+            content: '';
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            border-color: var(--neon-cyan);
+            border-style: solid;
+            pointer-events: none;
+        }
+
+        .cyber-panel::before {
+            top: -1px;
+            left: -1px;
+            border-width: 2px 0 0 2px;
+        }
+
+        .cyber-panel::after {
+            bottom: -1px;
+            right: -1px;
+            border-width: 0 2px 2px 0;
+        }
+
+        /* Навигационные кнопки */
+        .nav-card {
+            background: rgba(3, 12, 6, 0.85);
+            border: 1px solid rgba(0, 255, 65, 0.25);
+            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .nav-card:hover {
+            border-color: var(--neon-cyan);
+            transform: translateY(-2px);
+            box-shadow: 0 0 18px rgba(0, 243, 255, 0.25);
+        }
+
+        .nav-card.active {
+            background: rgba(0, 255, 65, 0.12);
+            border-color: var(--neon-green);
+            box-shadow: 0 0 25px rgba(0, 255, 65, 0.3), inset 0 0 12px rgba(0, 255, 65, 0.2);
+        }
+
+        .nav-card.active::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background: var(--neon-cyan);
+            box-shadow: 0 0 10px var(--neon-cyan);
+        }
+
+        /* Анимация глитча при наведении */
+        .glitch-hover:hover {
+            animation: glitchSkew 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) both infinite;
+        }
+
+        @keyframes glitchSkew {
+            0% { transform: translate(0); }
+            20% { transform: translate(-2px, 1px); }
+            40% { transform: translate(-1px, -1px); }
+            60% { transform: translate(2px, 1px); }
+            80% { transform: translate(1px, -1px); }
+            100% { transform: translate(0); }
+        }
+
+        /* Свечение текста */
+        .text-glow {
+            text-shadow: 0 0 8px rgba(0, 255, 65, 0.75);
+        }
+
+        .text-glow-cyan {
+            text-shadow: 0 0 10px rgba(0, 243, 255, 0.85);
+        }
+
+        /* Полоска с бегущим бликом */
+        .progress-shimmer {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .progress-shimmer::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 60%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+            animation: shimmerMove 2s infinite;
+        }
+
+        @keyframes shimmerMove {
+            100% { left: 200%; }
+        }
+
+        /* Скроллбар терминала */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 15, 5, 0.8);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0, 255, 65, 0.4);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--neon-cyan);
+        }
+
+        /* Вращающееся кольцо радара */
+        .radar-spin {
+            animation: spinSlow 14s linear infinite;
+            transform-origin: center;
+        }
+        .radar-spin-reverse {
+            animation: spinSlowReverse 9s linear infinite;
+            transform-origin: center;
+        }
+
+        @keyframes spinSlow {
+            100% { transform: rotate(360deg); }
+        }
+        @keyframes spinSlowReverse {
+            100% { transform: rotate(-360deg); }
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-emerald-500 selection:text-black">
+
+    <!-- Живой матричный фон с цифрами и символами -->
+    <canvas id="matrix-canvas"></canvas>
+
+    <!-- Эффект ЭЛТ-экрана -->
+    <div class="crt-overlay"></div>
+
+    <!-- Главный интерфейс -->
+    <div class="relative z-10 min-h-screen flex flex-col justify-between p-3 sm:p-5 lg:p-7 max-w-7xl mx-auto gap-4 sm:gap-6">
+
+        <!-- ВЕРХНЯЯ ПАНЕЛЬ СТАТУСА ТЕРМИНАЛА -->
+        <header class="cyber-panel rounded-lg p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-3 h-3 rounded-full bg-[#00ff41] animate-ping shrink-0"></div>
+                <div>
+                    <div class="text-xs text-[#00f3ff] tracking-widest uppercase">ROOT@CYBER-NODE // @dabasi_boog</div>
+                    <h1 class="text-lg sm:text-2xl font-bold tracking-wider text-glow">
+                        NET_SYNC TERMINAL <span class="text-xs sm:text-sm font-normal text-emerald-400/80">[v4.9.2]</span>
+                    </h1>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                <!-- Кнопка обзора всех узлов -->
+                <button id="btn-overview" onclick="selectNode('overview')"
+                    class="px-3 py-2 rounded-md border border-[#00f3ff]/50 bg-[#00f3ff]/10 hover:bg-[#00f3ff]/25 text-[#00f3ff] text-xs sm:text-sm font-bold tracking-wider transition cursor-pointer flex items-center gap-2">
+                    <span>[ ALL_NODES // ОБЗОР ]</span>
+                </button>
+
+                <!-- Переключатель звука -->
+                <button id="sound-toggle" onclick="toggleAudio()"
+                    class="px-3 py-2 rounded-md border border-[#00ff41]/40 bg-black/60 hover:border-[#00ff41] text-xs sm:text-sm tracking-wider transition cursor-pointer flex items-center gap-2">
+                    <span id="sound-icon">🔇</span>
+                    <span id="sound-label">SFX: OFF</span>
+                </button>
+
+                <!-- Системные часы -->
+                <div class="hidden md:flex flex-col items-end px-3 py-1 rounded bg-black/50 border border-emerald-500/20">
+                    <span class="text-[10px] text-emerald-400/70">SYS_TIME // UTC+2</span>
+                    <span id="live-clock" class="text-sm font-bold text-[#00f3ff]">00:00:00</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- НАВИГАЦИОННАЯ ПАНЕЛЬ С 4 ПУНКТАМИ (ИНСТАГРАМ 50%, ВАТСАП 100%, ТГ 70%, ТТ 34%) -->
+        <nav aria-label="Платформы мониторинга" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+            <!-- 1. INSTAGRAM 50% -->
+            <button id="nav-instagram" onclick="selectNode('instagram')"
+                class="nav-card active rounded-lg p-3.5 sm:p-4 text-left cursor-pointer group">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] sm:text-xs px-2 py-0.5 rounded bg-emerald-500/15 text-[#00f3ff] border border-[#00f3ff]/30">NODE_01</span>
+                    <span class="text-lg sm:text-2xl font-bold text-glow group-hover:text-[#00f3ff] transition">50%</span>
+                </div>
+                <div class="flex items-center gap-2 mb-3">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5 text-[#00ff41] group-hover:text-[#00f3ff] transition shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                        <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+                    </svg>
+                    <span class="text-sm sm:text-lg font-bold tracking-wider glitch-hover truncate">ИНСТАГРАМ</span>
+                </div>
+                <div class="w-full h-2 bg-black/80 rounded-full overflow-hidden border border-emerald-500/30">
+                    <div class="h-full bg-gradient-to-r from-[#00ff41] to-[#00f3ff] progress-shimmer" style="width: 50%"></div>
+                </div>
+                <div class="mt-2 flex justify-between text-[10px] sm:text-[11px] text-emerald-400/75">
+                    <span>STATUS: PARTIAL</span>
+                    <span>[50/100]</span>
+                </div>
+            </button>
+
+            <!-- 2. WHATSAPP 100% -->
+            <button id="nav-whatsapp" onclick="selectNode('whatsapp')"
+                class="nav-card rounded-lg p-3.5 sm:p-4 text-left cursor-pointer group">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] sm:text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-[#00ff41] border border-[#00ff41]/50">NODE_02</span>
+                    <span class="text-lg sm:text-2xl font-bold text-[#00f3ff] text-glow-cyan transition">100%</span>
+                </div>
+                <div class="flex items-center gap-2 mb-3">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5 text-[#00ff41] group-hover:text-[#00f3ff] transition shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+                    </svg>
+                    <span class="text-sm sm:text-lg font-bold tracking-wider glitch-hover truncate">ВАТСАП</span>
+                </div>
+                <div class="w-full h-2 bg-black/80 rounded-full overflow-hidden border border-emerald-500/30">
+                    <div class="h-full bg-gradient-to-r from-[#00ff41] via-[#00f3ff] to-[#00ff41] progress-shimmer" style="width: 100%"></div>
+                </div>
+                <div class="mt-2 flex justify-between text-[10px] sm:text-[11px] text-[#00f3ff]">
+                    <span>STATUS: FULL_ACCESS</span>
+                    <span>[100/100]</span>
+                </div>
+            </button>
+
+            <!-- 3. TELEGRAM 70% -->
+            <button id="nav-telegram" onclick="selectNode('telegram')"
+                class="nav-card rounded-lg p-3.5 sm:p-4 text-left cursor-pointer group">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] sm:text-xs px-2 py-0.5 rounded bg-emerald-500/15 text-[#00f3ff] border border-[#00f3ff]/30">NODE_03</span>
+                    <span class="text-lg sm:text-2xl font-bold text-glow group-hover:text-[#00f3ff] transition">70%</span>
+                </div>
+                <div class="flex items-center gap-2 mb-3">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5 text-[#00ff41] group-hover:text-[#00f3ff] transition shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="22" y1="2" x2="11" y2="13"></line>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
+                    <span class="text-sm sm:text-lg font-bold tracking-wider glitch-hover truncate">ТГ // TELEGRAM</span>
+                </div>
+                <div class="w-full h-2 bg-black/80 rounded-full overflow-hidden border border-emerald-500/30">
+                    <div class="h-full bg-gradient-to-r from-[#00ff41] to-[#00f3ff] progress-shimmer" style="width: 70%"></div>
+                </div>
+                <div class="mt-2 flex justify-between text-[10px] sm:text-[11px] text-emerald-400/75">
+                    <span>STATUS: STREAM_ACTIVE</span>
+                    <span>[70/100]</span>
+                </div>
+            </button>
+
+            <!-- 4. TIKTOK 34% -->
+            <button id="nav-tiktok" onclick="selectNode('tiktok')"
+                class="nav-card rounded-lg p-3.5 sm:p-4 text-left cursor-pointer group">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] sm:text-xs px-2 py-0.5 rounded bg-amber-500/15 text-[#ffb000] border border-[#ffb000]/40">NODE_04</span>
+                    <span class="text-lg sm:text-2xl font-bold text-[#ffb000] transition">34%</span>
+                </div>
+                <div class="flex items-center gap-2 mb-3">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5 text-[#00ff41] group-hover:text-[#ffb000] transition shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5"></path>
+                    </svg>
+                    <span class="text-sm sm:text-lg font-bold tracking-wider glitch-hover truncate">ТТ // TIKTOK</span>
+                </div>
+                <div class="w-full h-2 bg-black/80 rounded-full overflow-hidden border border-emerald-500/30">
+                    <div class="h-full bg-gradient-to-r from-[#ffb000] to-[#00ff41] progress-shimmer" style="width: 34%"></div>
+                </div>
+                <div class="mt-2 flex justify-between text-[10px] sm:text-[11px] text-[#ffb000]/90">
+                    <span>STATUS: DECRYPTING</span>
+                    <span>[34/100]</span>
+                </div>
+            </button>
+        </nav>
+
+        <!-- ОСНОВНАЯ РАБОЧАЯ ОБЛАСТЬ ТЕРМИНАЛА -->
+        <main id="single-node-view" class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 flex-1">
+
+            <!-- ЛЕВАЯ КОЛОНКА: РАДАР-СКАНЕР И ПРОЦЕНТ СИНХРОНИЗАЦИИ -->
+            <section class="lg:col-span-5 cyber-panel rounded-lg p-4 sm:p-5 flex flex-col items-center justify-between gap-4">
+                <div class="w-full flex items-center justify-between border-b border-emerald-500/25 pb-3">
+                    <div>
+                        <span class="text-xs text-[#00f3ff] block">TARGET_PROTOCOL</span>
+                        <h2 id="detail-title" class="text-2xl sm:text-3xl font-bold tracking-widest text-glow">ИНСТАГРАМ</h2>
+                    </div>
+                    <span id="detail-badge" class="px-2.5 py-1 rounded text-xs font-bold border border-[#00ff41] bg-[#00ff41]/15">
+                        ACTIVE
+                    </span>
+                </div>
+
+                <!-- Плашка с Telegram-юзом @dabasi_boog (обновляется при нажатии на любую соцсеть) -->
+                <div class="w-full rounded-lg border border-[#00f3ff]/50 bg-[#00f3ff]/10 p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 shadow-[0_0_15px_rgba(0,243,255,0.12)]">
+                    <div class="min-w-0">
+                        <div class="text-[10px] sm:text-[11px] text-emerald-300/80 uppercase tracking-wider">
+                            TG_USER // <span id="tg-card-context" class="text-[#00f3ff]">ИНСТАГРАМ (50%)</span>
+                        </div>
+                        <div id="tg-handle-text" class="text-lg sm:text-xl font-bold text-[#00f3ff] text-glow-cyan tracking-wider select-all truncate">
+                            @dabasi_boog
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 w-full sm:w-auto">
+                        <button id="btn-copy-tg" onclick="copyTgHandle()"
+                            class="flex-1 sm:flex-initial px-3 py-2 rounded border border-[#00ff41]/60 bg-black/70 hover:bg-[#00ff41]/20 text-[#00ff41] text-xs font-bold tracking-wider transition cursor-pointer flex items-center justify-center gap-1.5 active:scale-95">
+                            <span id="copy-tg-icon">📋</span>
+                            <span id="copy-tg-label">КОПИРОВАТЬ</span>
+                        </button>
+                        <a href="https://t.me/dabasi_boog" target="_blank" rel="noopener noreferrer"
+                            onclick="playCyberBeep(920, 0.08, 'triangle')"
+                            class="flex-1 sm:flex-initial px-3 py-2 rounded border border-[#00f3ff] bg-[#00f3ff]/20 hover:bg-[#00f3ff]/35 text-[#00f3ff] text-xs font-bold tracking-wider transition flex items-center justify-center gap-1.5 active:scale-95">
+                            <span>✈ ТГ</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Анимированный SVG-радар и круговой индикатор -->
+                <div class="relative w-52 h-52 sm:w-64 sm:h-64 my-1 flex items-center justify-center">
+                    <svg class="w-full h-full" viewBox="0 0 220 220">
+                        <!-- Внешнее пунктирное кольцо -->
+                        <circle cx="110" cy="110" r="102" fill="none" stroke="rgba(0, 255, 65, 0.25)" stroke-width="1.5" stroke-dasharray="6 6" class="radar-spin" />
+                        <!-- Внутреннее кольцо -->
+                        <circle cx="110" cy="110" r="88" fill="none" stroke="rgba(0, 243, 255, 0.2)" stroke-width="1" stroke-dasharray="14 8" class="radar-spin-reverse" />
+                        <!-- Перекрестие радара -->
+                        <line x1="110" y1="12" x2="110" y2="208" stroke="rgba(0, 255, 65, 0.12)" stroke-width="1" />
+                        <line x1="12" y1="110" x2="208" y2="110" stroke="rgba(0, 255, 65, 0.12)" stroke-width="1" />
+                        <!-- Фоновая дуга прогресса -->
+                        <circle cx="110" cy="110" r="74" fill="none" stroke="rgba(0, 255, 65, 0.15)" stroke-width="12" />
+                        <!-- Динамическая дуга прогресса -->
+                        <circle id="gauge-arc" cx="110" cy="110" r="74" fill="none" stroke="#00ff41" stroke-width="12"
+                            stroke-linecap="round"
+                            stroke-dasharray="464.95"
+                            stroke-dashoffset="232.47"
+                            transform="rotate(-90 110 110)"
+                            style="transition: stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.4s ease; filter: drop-shadow(0 0 8px #00ff41);" />
+                    </svg>
+
+                    <!-- Центральное число процентов -->
+                    <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                        <span class="text-[11px] tracking-widest text-emerald-400/80">SYNC_LEVEL</span>
+                        <div class="text-4xl sm:text-5xl font-bold text-glow tracking-tight">
+                            <span id="detail-percent">50</span><span class="text-2xl text-[#00f3ff]">%</span>
+                        </div>
+                        <span id="detail-substatus" class="text-[11px] text-[#00f3ff] mt-1 tracking-wider">BUFFERING_NODES</span>
+                    </div>
+                </div>
+
+                <!-- Сегментированная шкала и кнопка перезапуска сканирования -->
+                <div class="w-full space-y-3">
+                    <div class="flex justify-between text-xs text-emerald-300/80">
+                        <span>DECRYPTION_BLOCKS</span>
+                        <span id="blocks-count">10 / 20 SECTORS</span>
+                    </div>
+                    <div id="segmented-bar" class="grid grid-cols-20 gap-1 h-4 p-1 bg-black/80 rounded border border-emerald-500/30" style="grid-template-columns: repeat(20, minmax(0, 1fr));">
+                        <!-- Сегменты генерируются через JS -->
+                    </div>
+
+                    <button onclick="rescanCurrentNode()"
+                        class="w-full py-2.5 px-4 rounded-md bg-[#00ff41]/15 hover:bg-[#00ff41]/30 border border-[#00ff41] text-[#00ff41] font-bold tracking-widest text-sm transition cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(0,255,65,0.2)] active:scale-[0.99]">
+                        <span>⟳ RE-SCAN // ПЕРЕЗАПУСТИТЬ СКАН</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- ПРАВАЯ КОЛОНКА: МЕТРИКИ, ОСЦИЛЛОГРАФ, ЛОГИ И HEX-ПОТОК -->
+            <section class="lg:col-span-7 flex flex-col gap-4">
+
+                <!-- 3 Карточки технических показателей -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="cyber-panel rounded-lg p-3.5">
+                        <div class="text-[11px] text-emerald-400/70">ENCRYPTION_KEY</div>
+                        <div id="metric-cipher" class="text-base sm:text-lg font-bold text-[#00f3ff] mt-1 truncate">AES-256-GCM</div>
+                        <div class="text-[10px] text-emerald-500 mt-1">HASH: VERIFIED</div>
+                    </div>
+                    <div class="cyber-panel rounded-lg p-3.5">
+                        <div class="text-[11px] text-emerald-400/70">PACKETS_CAPTURED</div>
+                        <div id="metric-packets" class="text-base sm:text-lg font-bold text-glow mt-1">14,820 / 29,640</div>
+                        <div class="text-[10px] text-[#00f3ff] mt-1">LOSS: 0.02%</div>
+                    </div>
+                    <div class="cyber-panel rounded-lg p-3.5">
+                        <div class="text-[11px] text-emerald-400/70">CHANNEL_LATENCY</div>
+                        <div id="metric-ping" class="text-base sm:text-lg font-bold text-glow mt-1">18 ms // TOR</div>
+                        <div class="text-[10px] text-emerald-500 mt-1">PROXY: ACTIVE</div>
+                    </div>
+                </div>
+
+                <!-- Осциллограф сетевой активности -->
+                <div class="cyber-panel rounded-lg p-3.5">
+                    <div class="flex items-center justify-between text-xs mb-2">
+                        <span class="text-[#00f3ff] tracking-wider">SIGNAL_WAVEFORM // ПОТОК ДАННЫХ</span>
+                        <span id="wave-freq" class="text-emerald-400">FREQ: 2.40 GHz</span>
+                    </div>
+                    <div class="w-full h-24 bg-black/80 rounded border border-emerald-500/25 overflow-hidden relative">
+                        <canvas id="wave-canvas" class="w-full h-full block"></canvas>
+                    </div>
+                </div>
+
+                <!-- Консоль логов + Живой Hex-дамп -->
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-4 flex-1">
+                    <!-- Терминальные логи -->
+                    <div class="md:col-span-8 cyber-panel rounded-lg p-3.5 flex flex-col justify-between min-h-[200px]">
+                        <div class="flex items-center justify-between border-b border-emerald-500/25 pb-2 mb-2 text-xs">
+                            <span class="text-[#00ff41] font-bold">&gt;_ SYSTEM_CONSOLE.LOG</span>
+                            <span class="text-[10px] text-emerald-400/70">LIVE STREAM</span>
+                        </div>
+                        <div id="terminal-logs" class="font-mono text-xs space-y-1.5 overflow-y-auto max-h-44 pr-1 text-emerald-300">
+                            <!-- Строки логов добавляются динамически -->
+                        </div>
+                    </div>
+
+                    <!-- Живой HEX-дамп памяти -->
+                    <div class="md:col-span-4 cyber-panel rounded-lg p-3.5 flex flex-col justify-between min-h-[200px]">
+                        <div class="border-b border-emerald-500/25 pb-2 mb-2 text-xs flex justify-between">
+                            <span class="text-[#00f3ff] font-bold">HEX_DUMP</span>
+                            <span class="text-[10px] text-emerald-400">0x7F</span>
+                        </div>
+                        <div id="hex-stream" class="font-mono text-[11px] leading-relaxed text-emerald-500/90 overflow-hidden select-none">
+                            <!-- Hex строки генерируются в реальном времени -->
+                        </div>
+                    </div>
+                </div>
+
+            </section>
+        </main>
+
+        <!-- РЕЖИМ ОБЗОРА ВСЕХ 4 УЗЛОВ ОДНОВРЕМЕННО (СКРЫТ ПО УМОЛЧАНИЮ) -->
+        <section id="overview-view" class="hidden cyber-panel rounded-lg p-4 sm:p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/30 pb-3">
+                <div>
+                    <span class="text-xs text-[#00f3ff]">GLOBAL_MATRIX_SUMMARY // @dabasi_boog</span>
+                    <h2 class="text-xl sm:text-2xl font-bold text-glow">СВОДКА ВСЕХ УЗЛОВ СЕТИ</h2>
+                </div>
+                <div class="text-right">
+                    <span class="text-xs text-emerald-400/80 block">ОБЩАЯ СИНХРОНИЗАЦИЯ</span>
+                    <span class="text-2xl font-bold text-[#00f3ff] text-glow-cyan">63.5%</span>
+                </div>
+            </div>
+
+            <div id="overview-cards" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Генерируется скриптом для быстрого перехода к любому узлу -->
+            </div>
+        </section>
+
+        <!-- НИЖНИЙ КОЛОНТИТУЛ -->
+        <footer class="cyber-panel rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between text-[11px] sm:text-xs text-emerald-400/80 gap-2">
+            <div>[ ENCRYPTION: ON ] // [ TG: <a href="https://t.me/dabasi_boog" target="_blank" rel="noopener noreferrer" class="text-[#00f3ff] underline hover:text-white">@dabasi_boog</a> ] // [ MATRIX_RAIN: ACTIVE ]</div>
+            <div class="text-[#00f3ff]">НАЖМИТЕ НА ЛЮБОЙ ПУНКТ ВЫШЕ ДЛЯ ПЕРЕКЛЮЧЕНИЯ КАНАЛА</div>
+        </footer>
+    </div>
+
+    <script>
+        /* ==========================================================================
+           1. ДАННЫЕ ПЛАТФОРМ (ИНСТАГРАМ 50%, ВАТСАП 100%, ТГ 70%, ТТ 34%)
+           ========================================================================== */
+        const TG_HANDLE = '@dabasi_boog';
+
+        const NODES_DATA = {
+            instagram: {
+                id: 'instagram',
+                name: 'ИНСТАГРАМ',
+                code: 'INSTA_NODE // 01',
+                percent: 50,
+                color: '#00ff41',
+                statusText: 'PARTIAL_SYNC // 50%',
+                substatus: 'MEDIA_CACHE_50%',
+                cipher: 'TLS 1.3 / AES-256',
+                packets: '14,820 / 29,640',
+                ping: '24 ms // PROXY-EU',
+                freq: '2.45 GHz',
+                logs: [
+                    '> Инициализация шлюза INSTAGRAM_API_V4...',
+                    '> Привязан TG-идентификатор: @dabasi_boog',
+                    '> Обход защитного токена OAuth2... УСПЕШНО',
+                    '> Загрузка медиа-пакетов: прогресс 50%...',
+                    '> Поток синхронизации стабилизирован на отметке 50%.'
+                ]
+            },
+            whatsapp: {
+                id: 'whatsapp',
+                name: 'ВАТСАП',
+                code: 'WAPP_NODE // 02',
+                percent: 100,
+                color: '#00f3ff',
+                statusText: 'COMPLETE // 100%',
+                substatus: 'ROOT_ACCESS_GRANTED',
+                cipher: 'SIGNAL E2EE // CRACKED',
+                packets: '64,000 / 64,000',
+                ping: '9 ms // DIRECT',
+                freq: '5.18 GHz',
+                logs: [
+                    '> Подключение к кластеру WHATSAPP_END2END...',
+                    '> Привязан TG-идентификатор: @dabasi_boog',
+                    '> Криптографический ключ сессии верифицирован.',
+                    '> Извлечение баз данных завершено на 100%.',
+                    '> СТАТУС: ПОЛНАЯ СИНХРОНИЗАЦИЯ (100%) ВЫПОЛНЕНА.'
+                ]
+            },
+            telegram: {
+                id: 'telegram',
+                name: 'ТГ // TELEGRAM',
+                code: 'TG_MTPROTO // 03',
+                percent: 70,
+                color: '#00ff41',
+                statusText: 'STREAMING // 70%',
+                substatus: 'MTPROTO_TUNNEL_70%',
+                cipher: 'MTProto 2.0 / SHA-256',
+                packets: '42,190 / 60,270',
+                ping: '14 ms // DC-4',
+                freq: '3.60 GHz',
+                logs: [
+                    '> Установка туннеля MTProto 2.0 с сервером DC-4...',
+                    '> Целевой узел Telegram: @dabasi_boog',
+                    '> Синхронизировано 70% зашифрованных архивов.',
+                    '> Осталось 6 секторов до полного завершения дампа.',
+                    '> Канал ТГ активен: стабильный прием данных (70%).'
+                ]
+            },
+            tiktok: {
+                id: 'tiktok',
+                name: 'ТТ // TIKTOK',
+                code: 'TT_STREAM // 04',
+                percent: 34,
+                color: '#ffb000',
+                statusText: 'DECRYPTING // 34%',
+                substatus: 'LOW_BANDWIDTH_34%',
+                cipher: 'X-Gorgon / XOR-128',
+                packets: '8,510 / 25,030',
+                ping: '47 ms // RELAY-AS',
+                freq: '1.80 GHz',
+                logs: [
+                    '> Подключение к видео-потоку ТТ_CDN_EDGE...',
+                    '> Привязан TG-идентификатор: @dabasi_boog',
+                    '> Обнаружена сигнатура защиты X-Gorgon v4...',
+                    '> Расшифровка первичных метаданных: 34%...',
+                    '> Текущий уровень доступа ТТ зафиксирован на 34%.'
+                ]
+            }
+        };
+
+        let currentNodeKey = 'instagram';
+        let soundEnabled = false;
+        let audioCtx = null;
+        let copyTimeout = null;
+
+        /* ==========================================================================
+           2. КОПИРОВАНИЕ TELEGRAM-ЮЗА @dabasi_boog В БУФЕР ОБМЕНА
+           ========================================================================== */
+        function copyTgHandle(event) {
+            if (event) event.stopPropagation();
+            playCyberBeep(860, 0.08, 'sine');
+
+            const labelEl = document.getElementById('copy-tg-label');
+            const iconEl = document.getElementById('copy-tg-icon');
+
+            const showCopiedFeedback = () => {
+                if (labelEl) labelEl.textContent = 'СКОПИРОВАНО';
+                if (iconEl) iconEl.textContent = '✅';
+                if (copyTimeout) clearTimeout(copyTimeout);
+                copyTimeout = setTimeout(() => {
+                    if (labelEl) labelEl.textContent = 'КОПИРОВАТЬ';
+                    if (iconEl) iconEl.textContent = '📋';
+                }, 1800);
+            };
+
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(TG_HANDLE)
+                    .then(showCopiedFeedback)
+                    .catch(() => fallbackCopyText(TG_HANDLE, showCopiedFeedback));
+            } else {
+                fallbackCopyText(TG_HANDLE, showCopiedFeedback);
+            }
+        }
+
+        function fallbackCopyText(text, callback) {
+            const textArea = document.createElement('textarea');
+            textArea.value = text;
+            textArea.style.position = 'fixed';
+            textArea.style.left = '-9999px';
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                if (callback) callback();
+            } catch (err) {
+                // Игнорируем ошибку при строгих ограничениях окружения
+            }
+            document.body.removeChild(textArea);
+        }
+
+        /* ==========================================================================
+           3. СИНТЕЗАТОР ЗВУКА (WEB AUDIO API — БЕЗ ВНЕШНИХ ФАЙЛОВ)
+           ========================================================================== */
+        function playCyberBeep(freq = 680, duration = 0.06, type = 'sine') {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(freq * 1.4, audioCtx.currentTime + duration);
+
+                gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                // Игнорируем ограничения автовоспроизведения при их наличии
+            }
+        }
+
+        function toggleAudio() {
+            soundEnabled = !soundEnabled;
+            const icon = document.getElementById('sound-icon');
+            const label = document.getElementById('sound-label');
+            if (soundEnabled) {
+                icon.textContent = '🔊';
+                label.textContent = 'SFX: ON';
+                playCyberBeep(880, 0.09, 'triangle');
+            } else {
+                icon.textContent = '🔇';
+                label.textContent = 'SFX: OFF';
+            }
+        }
+
+        /* ==========================================================================
+           4. АНИМИРОВАННЫЙ ФОН: МАТРИЧНЫЙ ДОЖДЬ ИЗ ЦИФР, СИМВОЛОВ И ГЛИТЧЕЙ
+           ========================================================================== */
+        const matrixCanvas = document.getElementById('matrix-canvas');
+        const mCtx = matrixCanvas.getContext('2d');
+
+        const MATRIX_CHARS = '010101100123456789ABCDEF#$%&@*+=<>?/{}[]~^アイウエオカキクケコサシスセソタチツテトЯЧСМИТЬБЮ';
+        let fontSize = 15;
+        let columns = 0;
+        let drops = [];
+        let mousePos = { x: -9999, y: -9999 };
+
+        function resizeMatrix() {
+            matrixCanvas.width = window.innerWidth;
+            matrixCanvas.height = window.innerHeight;
+            fontSize = window.innerWidth < 640 ? 13 : 16;
+            columns = Math.floor(matrixCanvas.width / fontSize);
+            drops = new Array(columns).fill(0).map(() => Math.floor(Math.random() * -50));
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            mousePos.x = e.clientX;
+            mousePos.y = e.clientY;
+        });
+
+        window.addEventListener('touchmove', (e) => {
+            if (e.touches && e.touches[0]) {
+                mousePos.x = e.touches[0].clientX;
+                mousePos.y = e.touches[0].clientY;
+            }
+        }, { passive: true });
+
+        function drawMatrix() {
+            mCtx.fillStyle = 'rgba(3, 7, 4, 0.075)';
+            mCtx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+
+            mCtx.font = `bold ${fontSize}px "Fira Code", monospace`;
+
+            for (let i = 0; i < drops.length; i++) {
+                const x = i * fontSize;
+                const y = drops[i] * fontSize;
+                const char = MATRIX_CHARS.charAt(Math.floor(Math.random() * MATRIX_CHARS.length));
+
+                const dx = x - mousePos.x;
+                const dy = y - mousePos.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+
+                if (dist < 110) {
+                    mCtx.fillStyle = '#ffffff';
+                } else if (dist < 190) {
+                    mCtx.fillStyle = '#00f3ff';
+                } else if (Math.random() > 0.96) {
+                    mCtx.fillStyle = '#b8ffcb';
+                } else {
+                    mCtx.fillStyle = '#00ff41';
+                }
+
+                mCtx.fillText(char, x, y);
+
+                if (y > matrixCanvas.height && Math.random() > 0.975) {
+                    drops[i] = 0;
+                }
+                drops[i]++;
+            }
+        }
+
+        /* ==========================================================================
+           5. ОСЦИЛЛОГРАФ СЕТЕВОЙ АКТИВНОСТИ (WAVEFORM CANVAS)
+           ========================================================================== */
+        const waveCanvas = document.getElementById('wave-canvas');
+        const wCtx = waveCanvas.getContext('2d');
+        let wavePhase = 0;
+
+        function resizeWaveCanvas() {
+            if (!waveCanvas || !waveCanvas.parentElement) return;
+            waveCanvas.width = waveCanvas.parentElement.clientWidth;
+            waveCanvas.height = waveCanvas.parentElement.clientHeight;
+        }
+
+        function drawWaveform() {
+            if (!wCtx) return;
+            const w = waveCanvas.width;
+            const h = waveCanvas.height;
+            wCtx.clearRect(0, 0, w, h);
+
+            wCtx.strokeStyle = 'rgba(0, 255, 65, 0.1)';
+            wCtx.lineWidth = 1;
+            for (let gx = 0; gx < w; gx += 25) {
+                wCtx.beginPath();
+                wCtx.moveTo(gx, 0);
+                wCtx.lineTo(gx, h);
+                wCtx.stroke();
+            }
+            wCtx.beginPath();
+            wCtx.moveTo(0, h / 2);
+            wCtx.lineTo(w, h / 2);
+            wCtx.stroke();
+
+            const node = NODES_DATA[currentNodeKey] || NODES_DATA.instagram;
+            const ampFactor = (node.percent / 100) * (h * 0.36) + 6;
+
+            wCtx.beginPath();
+            wCtx.strokeStyle = node.color;
+            wCtx.lineWidth = 2;
+            wCtx.shadowBlur = 8;
+            wCtx.shadowColor = node.color;
+
+            for (let x = 0; x < w; x++) {
+                const noise = (Math.random() - 0.5) * 4;
+                const y = (h / 2) +
+                    Math.sin((x * 0.035) + wavePhase) * ampFactor * 0.65 +
+                    Math.cos((x * 0.08) - wavePhase * 1.6) * ampFactor * 0.35 +
+                    noise;
+                if (x === 0) wCtx.moveTo(x, y);
+                else wCtx.lineTo(x, y);
+            }
+            wCtx.stroke();
+            wCtx.shadowBlur = 0;
+
+            wavePhase += 0.14;
+        }
+
+        /* ==========================================================================
+           6. ЭФФЕКТ ДЕШИФРОВКИ ТЕКСТА (TEXT SCRAMBLE ANIMATION)
+           ========================================================================== */
+        function scrambleText(element, finalString, duration = 450) {
+            if (!element) return;
+            const chars = '0123456789ABCDEF#$@%&*!?';
+            const startTime = performance.now();
+
+            function update(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const revealCount = Math.floor(progress * finalString.length);
+
+                let output = '';
+                for (let i = 0; i < finalString.length; i++) {
+                    if (finalString[i] === ' ') {
+                        output += ' ';
+                    } else if (i < revealCount) {
+                        output += finalString[i];
+                    } else {
+                        output += chars[Math.floor(Math.random() * chars.length)];
+                    }
+                }
+                element.textContent = output;
+
+                if (progress < 1) {
+                    requestAnimationFrame(update);
+                } else {
+                    element.textContent = finalString;
+                }
+            }
+            requestAnimationFrame(update);
+        }
+
+        /* ==========================================================================
+           7. АНИМАЦИЯ СЧЕТЧИКА ПРОЦЕНТОВ И СЕГМЕНТИРОВАННОЙ ШКАЛЫ
+           ========================================================================== */
+        let percentAnimFrame = null;
+
+        function animateCounter(element, targetValue, duration = 750) {
+            if (percentAnimFrame) cancelAnimationFrame(percentAnimFrame);
+            const startValue = parseInt(element.textContent, 10) || 0;
+            const startTime = performance.now();
+
+            function tick(now) {
+                const progress = Math.min((now - startTime) / duration, 1);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                const current = Math.round(startValue + (targetValue - startValue) * eased);
+                element.textContent = current;
+
+                if (progress < 1) {
+                    percentAnimFrame = requestAnimationFrame(tick);
+                } else {
+                    element.textContent = targetValue;
+                }
+            }
+            percentAnimFrame = requestAnimationFrame(tick);
+        }
+
+        function renderSegmentedBar(percent, color) {
+            const container = document.getElementById('segmented-bar');
+            container.innerHTML = '';
+            const totalBlocks = 20;
+            const activeBlocks = Math.round((percent / 100) * totalBlocks);
+
+            document.getElementById('blocks-count').textContent = `${activeBlocks} / ${totalBlocks} SECTORS`;
+
+            for (let i = 0; i < totalBlocks; i++) {
+                const block = document.createElement('div');
+                block.className = 'h-full rounded-[1px] transition-all duration-300';
+                if (i < activeBlocks) {
+                    block.style.backgroundColor = color;
+                    block.style.boxShadow = `0 0 6px ${color}`;
+                } else {
+                    block.style.backgroundColor = 'rgba(0, 255, 65, 0.1)';
+                }
+                container.appendChild(block);
+            }
+        }
+
+        /* ==========================================================================
+           8. ПЕРЕКЛЮЧЕНИЕ МЕЖДУ ПУНКТАМИ МЕНЮ (INSTAGRAM / WHATSAPP / TG / TT / OVERVIEW)
+           ========================================================================== */
+        function selectNode(nodeKey) {
+            playCyberBeep(740, 0.07, 'square');
+
+            const singleView = document.getElementById('single-node-view');
+            const overviewView = document.getElementById('overview-view');
+            const btnOverview = document.getElementById('btn-overview');
+
+            document.querySelectorAll('.nav-card').forEach(card => card.classList.remove('active'));
+            btnOverview.classList.remove('ring-2', 'ring-[#00f3ff]');
+
+            if (nodeKey === 'overview') {
+                singleView.classList.add('hidden');
+                overviewView.classList.remove('hidden');
+                btnOverview.classList.add('ring-2', 'ring-[#00f3ff]');
+                renderOverviewCards();
+                return;
+            }
+
+            currentNodeKey = nodeKey;
+            const data = NODES_DATA[nodeKey];
+
+            overviewView.classList.add('hidden');
+            singleView.classList.remove('hidden');
+
+            const activeCard = document.getElementById(`nav-${nodeKey}`);
+            if (activeCard) activeCard.classList.add('active');
+
+            // Обновляем плашку с юзаком @dabasi_boog при выборе любой соцсети
+            document.getElementById('tg-card-context').textContent = `${data.name} (${data.percent}%)`;
+            scrambleText(document.getElementById('tg-handle-text'), TG_HANDLE, 380);
+
+            // Обновление заголовков с эффектом дешифровки
+            scrambleText(document.getElementById('detail-title'), data.name, 420);
+            scrambleText(document.getElementById('detail-substatus'), data.substatus, 500);
+            scrambleText(document.getElementById('metric-cipher'), data.cipher, 450);
+            scrambleText(document.getElementById('metric-packets'), data.packets, 480);
+            scrambleText(document.getElementById('metric-ping'), data.ping, 400);
+
+            document.getElementById('wave-freq').textContent = `FREQ: ${data.freq}`;
+            const badge = document.getElementById('detail-badge');
+            badge.textContent = data.statusText;
+            badge.style.borderColor = data.color;
+            badge.style.color = data.color;
+
+            // Обновление круговой дуги радара
+            const circumference = 464.95;
+            const offset = circumference - (data.percent / 100) * circumference;
+            const arc = document.getElementById('gauge-arc');
+            arc.style.strokeDashoffset = offset;
+            arc.style.stroke = data.color;
+            arc.style.filter = `drop-shadow(0 0 8px ${data.color})`;
+
+            animateCounter(document.getElementById('detail-percent'), data.percent, 750);
+            renderSegmentedBar(data.percent, data.color);
+
+            renderLogs(data.logs);
+            resizeWaveCanvas();
+        }
+
+        function rescanCurrentNode() {
+            playCyberBeep(980, 0.11, 'sawtooth');
+            const arc = document.getElementById('gauge-arc');
+            arc.style.strokeDashoffset = 464.95;
+            document.getElementById('detail-percent').textContent = '0';
+
+            setTimeout(() => {
+                selectNode(currentNodeKey);
+            }, 140);
+        }
+
+        function renderLogs(lines) {
+            const logBox = document.getElementById('terminal-logs');
+            logBox.innerHTML = '';
+            lines.forEach((line, idx) => {
+                setTimeout(() => {
+                    const row = document.createElement('div');
+                    const now = new Date();
+                    const timeStr = now.toTimeString().split(' ')[0];
+                    row.innerHTML = `<span class="text-[#00f3ff]/80">[${timeStr}]</span> <span class="text-emerald-300">${line}</span>`;
+                    logBox.appendChild(row);
+                    logBox.scrollTop = logBox.scrollHeight;
+                }, idx * 110);
+            });
+        }
+
+        function renderOverviewCards() {
+            const container = document.getElementById('overview-cards');
+            container.innerHTML = '';
+
+            Object.values(NODES_DATA).forEach(node => {
+                const card = document.createElement('div');
+                card.className = 'p-4 rounded-lg bg-black/70 border border-emerald-500/35 hover:border-[#00f3ff] transition cursor-pointer flex flex-col justify-between gap-3';
+                card.onclick = () => selectNode(node.id);
+                card.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <span class="text-[11px] text-[#00f3ff]">${node.code}</span>
+                            <h3 class="text-xl font-bold text-glow">${node.name}</h3>
+                        </div>
+                        <span class="text-3xl font-bold" style="color: ${node.color}">${node.percent}%</span>
+                    </div>
+                    <div class="w-full h-3 bg-black rounded-full overflow-hidden border border-emerald-500/30">
+                        <div class="h-full progress-shimmer" style="width: ${node.percent}%; background-color: ${node.color};"></div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-400/80 pt-1 border-t border-emerald-500/20">
+                        <span class="text-[#00f3ff] font-bold">TG: ${TG_HANDLE}</span>
+                        <a href="https://t.me/dabasi_boog" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="px-2 py-0.5 rounded border border-[#00f3ff]/50 bg-[#00f3ff]/10 text-[#00f3ff] hover:bg-[#00f3ff]/25">
+                            [ ОТКРЫТЬ ТГ ↗ ]
+                        </a>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        /* ==========================================================================
+           9. ЖИВОЙ HEX-ДАМП И ЧАСЫ РЕАЛЬНОГО ВРЕМЕНИ
+           ========================================================================== */
+        function updateHexStream() {
+            const hexContainer = document.getElementById('hex-stream');
+            if (!hexContainer) return;
+            const rows = 9;
+            let html = '';
+            for (let r = 0; r < rows; r++) {
+                const addr = (0x1040 + r * 16).toString(16).toUpperCase();
+                let bytes = '';
+                for (let b = 0; b < 4; b++) {
+                    const val = Math.floor(Math.random() * 256).toString(16).padStart(2, '0').toUpperCase();
+                    bytes += val + ' ';
+                }
+                const highlight = Math.random() > 0.78 ? 'text-[#00f3ff] font-bold' : '';
+                html += `<div class="${highlight}"><span class="text-emerald-600">${addr}:</span> ${bytes}</div>`;
+            }
+            hexContainer.innerHTML = html;
+        }
+
+        function updateClock() {
+            const clockEl = document.getElementById('live-clock');
+            if (clockEl) {
+                clockEl.textContent = new Date().toLocaleTimeString('ru-RU');
+            }
+        }
+
+        /* ==========================================================================
+           10. ЗАПУСК ВСЕХ ЦИКЛОВ АНИМАЦИИ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ
+           ========================================================================== */
+        window.addEventListener('resize', () => {
+            resizeMatrix();
+            resizeWaveCanvas();
+        });
+
+        window.onload = function () {
+            resizeMatrix();
+            resizeWaveCanvas();
+            updateClock();
+            updateHexStream();
+
+            selectNode('instagram');
+
+            let lastMatrixTime = 0;
+            function mainLoop(timestamp) {
+                if (timestamp - lastMatrixTime > 38) {
+                    drawMatrix();
+                    lastMatrixTime = timestamp;
+                }
+                drawWaveform();
+                requestAnimationFrame(mainLoop);
+            }
+            requestAnimationFrame(mainLoop);
+
+            setInterval(updateHexStream, 320);
+            setInterval(updateClock, 1000);
+        };
+    </script>
+</body>
+</html>
